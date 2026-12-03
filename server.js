@@ -40,6 +40,18 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+// Works with the normal layout (public/ folder) AND with a flat repo where every file
+// sits in the root (what GitHub's web uploader produces).
+const FLAT = !fs.existsSync(path.join(PUBLIC, 'index.html'));
+const BASE = FLAT ? __dirname : PUBLIC;
+const FLAT_OK = new Set(['.html', '.gltf', '.bin', '.png', '.txt', '.ico']); // never expose server.js etc.
+
+function readFirst(paths, cb) {
+  const [p, ...rest] = paths;
+  if (!p) return cb(new Error('not found'));
+  fs.readFile(p, (err, data) => (err ? readFirst(rest, cb) : cb(null, data, p)));
+}
+
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (url === '/healthz') {
@@ -50,19 +62,27 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ humans: humanCount(), bots: CFG.BOTS, maxHumans: CFG.MAX_PLAYERS, phase, light }));
   }
-  let urlPath = decodeURIComponent(url);
+  let urlPath;
+  try { urlPath = decodeURIComponent(url); } catch { res.writeHead(400); return res.end('Bad request'); }
   if (urlPath === '/') urlPath = '/index.html';
-  const filePath = path.normalize(path.join(PUBLIC, urlPath));
-  if (!filePath.startsWith(PUBLIC)) {
+  const ext = path.extname(urlPath);
+  const filePath = path.normalize(path.join(BASE, urlPath));
+  if (!filePath.startsWith(BASE)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
-  fs.readFile(filePath, (err, data) => {
+  if (FLAT && !FLAT_OK.has(ext)) {
+    res.writeHead(404);
+    return res.end('Not found');
+  }
+  const candidates = [filePath];
+  // flat repo: /assets/noob/textures/x.png -> ./x.png
+  if (FLAT) candidates.push(path.join(BASE, path.basename(urlPath)));
+  readFirst(candidates, (err, data) => {
     if (err) {
       res.writeHead(404);
       return res.end('Not found');
     }
-    const ext = path.extname(filePath);
     const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
     if (urlPath.startsWith('/assets/')) headers['Cache-Control'] = 'public, max-age=86400';
     res.writeHead(200, headers);
