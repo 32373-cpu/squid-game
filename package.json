@@ -1,0 +1,16 @@
+{
+  "name": "red-light-green-light",
+  "version": "1.0.0",
+  "description": "Multiplayer Red Light, Green Light survival game for the browser (Node + WebSocket + three.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}
